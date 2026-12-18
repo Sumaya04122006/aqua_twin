@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:transparent;color:#eef7f6}
+.wrap{border-radius:22px;overflow:hidden;background:linear-gradient(180deg,#0c2b31,#123e46);box-shadow:0 20px 50px #102f3640}
+.top{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:#ffffff14}
+.top div{padding:12px 16px;background:#0c2b3152}.top small{display:block;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:#8FC3C4;font-weight:700}
+.top b{font-size:1.35rem;letter-spacing:-.02em}.top b i{font-style:normal;font-size:.72rem;color:#8FC3C4;margin-left:3px;font-weight:600}
+canvas{display:block;width:100%}.ctl{display:flex;gap:14px;align-items:center;padding:12px 16px;background:#0a262c9a}
+button{border:0;border-radius:10px;padding:8px 16px;font-weight:700;color:#fff;background:linear-gradient(90deg,#2A9D8F,#55BFC0);cursor:pointer}
+input[type=range]{flex:1;accent-color:#55BFC0}select{background:#1b4a51;color:#fff;border:1px solid #2c6a72;border-radius:8px;padding:6px}
+.seg{display:flex;background:#1b4a51;border-radius:10px;padding:3px}.seg span{padding:6px 12px;border-radius:8px;font-size:.78rem;font-weight:700;cursor:pointer;color:#b4d6d4}.seg .on{background:#fff;color:#0B1F33}
+.saved{color:#7BE0C3}
+@media(max-width:560px){.top{grid-template-columns:repeat(2,1fr)}.top div:last-child{grid-column:1/-1}.top div{padding:10px 12px}.top b{font-size:1.1rem}
+.ctl{flex-wrap:wrap;gap:10px;padding:10px 12px}input[type=range]{order:5;flex:1 1 100%}.seg span{padding:6px 10px}.wrap{border-radius:16px}}</style></head><body><div class="wrap">
+<div class="top"><div><small>Date</small><b id="d">–</b></div><div><small>ET₀ today</small><b id="e">–<i>mm</i></b></div>
+<div><small>Demand today</small><b id="q">–<i>m³</i></b></div><div><small>Groundwater share</small><b id="g">–<i>%</i></b></div>
+<div><small>Groundwater saved so far</small><b class="saved" id="s">–<i>m³</i></b></div></div>
+<canvas id="c"></canvas>
+<div class="ctl"><button id="p">⏸ Pause</button><input id="t" type="range" min="0" value="0"><select id="sp"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select>
+<div class="seg"><span id="mb">Baseline</span><span id="ms" class="on">Strategy</span></div></div></div>
+<script>
+const D=__DATA__,N=D.dates.length,cv=document.getElementById('c'),x=cv.getContext('2d'),$=id=>document.getElementById(id);
+let W,H,day=0,play=true,mode='s',parts=[],speed=2,fmt=n=>Math.round(n).toLocaleString();
+const COL={gw:'#D49B58',rec:'#55BFC0',des:'#7FA8D8',oth:'#A69B87'},KEYS=['gw','rec','des','oth'];
+const ROWS=6;let COLS=14,tl,tt;
+function size(){const r=window.devicePixelRatio||1;W=cv.parentElement.clientWidth;H=490;cv.width=W*r;cv.height=H*r;x.setTransform(r,0,0,r,0,0);
+ const m=W<560;COLS=m?7:14;tl={x:30,y:[48,128,208,288]};tt={x0:m?130:W*.30,x1:W-34,y0:34,y1:318};fit()}
+function fit(){if(window.innerWidth<600&&window.frameElement){try{window.frameElement.style.height=Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height+24)+'px'}catch(e){}}}
+window.addEventListener('resize',size);size();$('t').max=N-1;
+const S=()=>D[mode==='s'?'str':'base'];
+function tree(px,py,k,glow){x.save();x.translate(px,py);if(glow>0){x.fillStyle=`rgba(85,191,192,${glow*.5})`;x.beginPath();x.arc(0,-4,13*glow+6,0,7);x.fill()}
+ x.strokeStyle='#8a6a3f';x.lineWidth=3;x.beginPath();x.moveTo(0,8);x.lineTo(0,-6);x.stroke();
+ x.strokeStyle=`hsl(${135-k*10},55%,${38+glow*10}%)`;x.lineWidth=2.2;
+ for(let a=-2;a<=2;a++){x.beginPath();x.moveTo(0,-6);x.quadraticCurveTo(a*7,-16,a*11,-6+Math.abs(a)*3);x.stroke()}x.restore()}
+function spawn(rate,s){const di=Math.floor(day);for(let i=0;i<rate;i++){let r=Math.random(),c=0,k=0;const t=s.gw[di]+s.rec[di]+s.des[di]+s.oth[di]||1;
+ for(k=0;k<4;k++){c+=s[KEYS[k]][di]/t;if(r<=c)break}k=Math.min(k,3);
+ const row=Math.floor(Math.random()*ROWS),col=Math.floor(Math.random()*COLS),jx=tt.x0-26,ry=tt.y0+14+row*((tt.y1-tt.y0-30)/(ROWS-1)),tx=tt.x0+14+col*((tt.x1-tt.x0-28)/(COLS-1));
+ parts.push({k:KEYS[k],pts:[[tl.x+64,tl.y[k]+30],[jx+(k-1.5)*4,tl.y[k]+30],[jx+(k-1.5)*4,ry],[tx,ry]],d:0,row,col,tx,ry,done:0})}}
+const splash=[];const glow=Array.from({length:ROWS},()=>Array(14).fill(0));
+function frame(){x.clearRect(0,0,W,H);const s=S(),i=Math.floor(day);
+ let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#123e46');g.addColorStop(1,'#0b2a30');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#caa96a22';x.fillRect(tt.x0-8,tt.y0-14,tt.x1-tt.x0+16,tt.y1-tt.y0+22);x.strokeStyle='#caa96a55';x.strokeRect(tt.x0-8,tt.y0-14,tt.x1-tt.x0+16,tt.y1-tt.y0+22);
+ const tot=s.gw[i]+s.rec[i]+s.des[i]+s.oth[i]||1;const names=['Groundwater','Recycled','Desalinated','Other'];
+ KEYS.forEach((k,j)=>{const y=tl.y[j],fr=s[k][i]/tot;x.fillStyle='#ffffff10';x.fillRect(tl.x,y,64,60);x.fillStyle=COL[k];x.globalAlpha=.9;x.fillRect(tl.x,y+60*(1-fr),64,60*fr);x.globalAlpha=1;
+  x.strokeStyle='#ffffff40';x.strokeRect(tl.x,y,64,60);x.fillStyle='#cfe5e3';x.font='600 10px Inter';x.fillText(names[j],tl.x,y-5);x.fillStyle='#fff';x.font='700 12px Inter';x.fillText(Math.round(fr*100)+'%',tl.x+18,y+34)});
+ x.lineWidth=3;KEYS.forEach((k,j)=>{x.strokeStyle=COL[k]+'66';x.beginPath();x.moveTo(tl.x+64,tl.y[j]+30);x.lineTo(tt.x0-26+(j-1.5)*4,tl.y[j]+30);x.lineTo(tt.x0-26+(j-1.5)*4,tt.y0+14);x.stroke()});
+ for(let r=0;r<ROWS;r++){const ry=tt.y0+14+r*((tt.y1-tt.y0-30)/(ROWS-1));x.strokeStyle='#ffffff25';x.lineWidth=1.5;x.beginPath();x.moveTo(tt.x0-26,ry);x.lineTo(tt.x1,ry);x.stroke();
+  for(let c=0;c<COLS;c++){glow[r][c]*=.94;tree(tt.x0+14+c*((tt.x1-tt.x0-28)/(COLS-1)),ry,(D.kc[i]),glow[r][c])}}
+ const peak=D.peak;spawn(Math.random()<(tot/peak)*.9?Math.ceil(tot/peak*2):0,s);
+ parts.forEach(p=>{p.d+=3.2+speed*.5;let d=p.d,px,py,seg=0;for(seg=0;seg<3;seg++){const a=p.pts[seg],b=p.pts[seg+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<=L){px=a[0]+(b[0]-a[0])*d/L;py=a[1]+(b[1]-a[1])*d/L;break}d-=L}
+  if(px===undefined){p.done=1;glow[p.row][p.col]=1;splash.push({x:p.tx,y:p.ry,r:2,c:COL[p.k]});return}
+  x.fillStyle=COL[p.k];x.shadowColor=COL[p.k];x.shadowBlur=8;x.beginPath();x.arc(px,py,2.6,0,7);x.fill();x.shadowBlur=0});
+ parts=parts.filter(p=>!p.done&&parts.length<900);
+ for(let j=splash.length-1;j>=0;j--){const q=splash[j];q.r+=.7;x.strokeStyle=q.c;x.globalAlpha=Math.max(0,1-q.r/12);x.beginPath();x.arc(q.x,q.y+8,q.r,0,7);x.stroke();x.globalAlpha=1;if(q.r>12)splash.splice(j,1)}
+ // sparkline: groundwater baseline vs strategy
+ const sx=30,sw=W-60,sy=H-100,sh=78,mx=Math.max(...D.base.gw,1);x.fillStyle='#cfe5e3';x.font='600 10px Inter';x.fillText(W<560?'DAILY GROUNDWATER DRAW (gold = baseline)':'DAILY GROUNDWATER DRAW  (gold = baseline, teal gap = water saved)',sx,sy-8);
+ const X=k=>sx+sw*k/(N-1),Y=v=>sy+sh-sh*v/mx;
+ x.beginPath();x.moveTo(X(0),Y(D.base.gw[0]));for(let k=1;k<=i;k++)x.lineTo(X(k),Y(D.base.gw[k]));for(let k=i;k>=0;k--)x.lineTo(X(k),Y(D.str.gw[k]));x.closePath();x.fillStyle='#55BFC055';x.fill();
+ [['base','#D49B58',2],['str','#eef7f6',2]].forEach(([m,c,w])=>{x.strokeStyle=c;x.lineWidth=w;x.beginPath();for(let k=0;k<=i;k++){k?x.lineTo(X(k),Y(D[m].gw[k])):x.moveTo(X(k),Y(D[m].gw[k]))}x.stroke()});
+ x.strokeStyle='#ffffff55';x.beginPath();x.moveTo(X(i),sy);x.lineTo(X(i),sy+sh);x.stroke();
+ $('d').textContent=D.dates[i];$('e').innerHTML=D.et0[i].toFixed(1)+'<i>mm</i>';$('q').innerHTML=fmt(tot)+'<i>m³</i>';$('g').innerHTML=Math.round(100*s.gw[i]/tot)+'<i>%</i>';
+ $('s').innerHTML=fmt(D.cum[i])+'<i>m³</i>';
+ if(play){day+=speed*.18;if(day>=N-1){day=N-1;play=false;$('p').textContent='↻ Replay'}}$('t').value=Math.floor(day);requestAnimationFrame(frame)}
+$('p').onclick=()=>{if(day>=N-1){day=0}play=!play;$('p').textContent=play?'⏸ Pause':'▶ Play'};
+$('t').oninput=e=>{day=+e.target.value;play=false;$('p').textContent='▶ Play'};$('sp').onchange=e=>speed=+e.target.value;
+$('mb').onclick=()=>{mode='b';$('mb').className='on';$('ms').className=''};$('ms').onclick=()=>{mode='s';$('ms').className='on';$('mb').className=''};
+frame();setTimeout(fit,150);setTimeout(fit,800);
+</script></body></html>

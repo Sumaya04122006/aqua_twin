@@ -1,0 +1,5 @@
+@"
+__pycache__/
+.pytest_cache/
+*.pyc
+"@ | Out-File -Encoding ascii .gitignore
